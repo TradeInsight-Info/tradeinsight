@@ -1,93 +1,158 @@
 ---
-title: Insight data — Congress & Insider trades
-date: 2026-06-28
-description: Query congressional and corporate insider trade disclosures via the REST API.
+title: Insight data reference
+date: 2026-12-21
+description: Every route, filter and field for congress trades, corporate insider trades and insight summaries.
 order: 4
 ---
 
-TradeInsight provides two insight datasets: **congressional trades** (House and Senate disclosures) and **corporate insider trades** (SEC Form 4 filings).
-
-## Base URL
+The API serves two datasets: **congressional trades** (House and Senate disclosures) and **corporate insider trades** (SEC Form 4 filings). All routes are `GET`. No key is needed.
 
 ```
-https://api.tradeinsight.info/trading-data/v1
+https://api.tradeinsight.info
 ```
 
-All requests require a Bearer token:
+| Route | Returns |
+|-------|---------|
+| `/congress/v1/trades` | Congress trades |
+| `/congress/v1/members` | Members of Congress who disclose trades |
+| `/congress/v1/members/{uuid}` | One member |
+| `/corporate/v1/insider-trades` | Corporate insider trades (Form 4) |
+| `/corporate/v1/insiders` | Corporate insiders |
+| `/corporate/v1/insiders/{name}` | One insider |
+| `/insight/v1/aggregates` | Per-ticker totals for the last 7 or 30 days |
+| `/insight/v1/trader-scorecard` | Congress trader scorecard |
 
-```bash
-curl -H "Authorization: Bearer YOUR_KEY" \
-  "https://api.tradeinsight.info/trading-data/v1/congress/v1/trades?limit=10"
+The machine-readable spec is at [https://api.tradeinsight.info/openapi.yaml](https://api.tradeinsight.info/openapi.yaml).
+
+## Response envelope
+
+List routes return one page of rows:
+
+```json
+{
+  "data": [],
+  "total": 72036,
+  "limit": 50,
+  "offset": 0,
+  "links": {
+    "self": "https://api.tradeinsight.info/congress/v1/trades",
+    "next": "https://api.tradeinsight.info/congress/v1/trades?offset=50",
+    "prev": null,
+    "page": "https://tradeinsight.info/trade/congress"
+  }
+}
 ```
 
----
+- `total` is the number of matching rows before paging.
+- `links.next` and `links.prev` are `null` at either end. The `Link` header carries the same URLs as `rel="next"` and `rel="prev"`.
+- `links.page` is the matching page on tradeinsight.info. A `ticker` filter links to that ticker's page.
+- Rows carry `page_url` (the member or insider page) and `ticker_url` (the ticker page) where one exists.
 
-## Congressional trades
+Detail routes return the object itself, plus `links`.
 
-**`GET /congress/v1/trades`**
-
-Returns disclosed trades by U.S. Congress members, ordered by filing date (newest first).
-
-**Parameters:**
+## Paging
 
 | Param | Type | Description |
 |-------|------|-------------|
-| `ticker` | string | Filter by ticker symbol (e.g. `AAPL`) |
-| `trader_uuid` | string | Filter by congress member UUID |
-| `search_query` | string | Full-text search across trader names and tickers |
-| `filing_date_gte` | date | Filing date from (YYYY-MM-DD) |
-| `filing_date_lte` | date | Filing date to (YYYY-MM-DD) |
-| `traded_date_gte` | date | Trade date from (YYYY-MM-DD) |
-| `traded_date_lte` | date | Trade date to (YYYY-MM-DD) |
-| `ordering` | string | Sort field (e.g. `-value`, `-filing_date`, `traded_date`) |
-| `limit` | integer | Max rows, 1–200 (default 50) |
-| `offset` | integer | Pagination offset (default 0) |
+| `limit` | integer | Rows per page, 1 to 1000 (default 50) |
+| `offset` | integer | Rows to skip (default 0) |
 
-**Example — recent NVDA trades by congress members:**
+For a full download, use `limit=1000`, `ordering=filing_date` and a `filing_date_gte` window. Offsets on newest-first lists shift as new filings land. See [Download everything](/docs/data-api/first-query#download-everything).
+
+---
+
+## Congress trades
+
+**`GET /congress/v1/trades`**
+
+Trades disclosed by members of the House and Senate. Newest filing first. Complete from 2021.
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `ticker` | string | Ticker symbol, e.g. `NVDA` |
+| `chamber` | string | `house` or `senate` |
+| `trader_uuid` | string | Member id, from `/congress/v1/members` or a trade row |
+| `trader_name` | string | Member name, at least 3 characters |
+| `issuer_name` | string | Company name contains, at least 3 characters |
+| `direction` | string | `buy` or `sell` |
+| `value_min` | number | Smallest trade value in USD |
+| `filing_date_gte` | date | Disclosed on or after (YYYY-MM-DD) |
+| `filing_date_lte` | date | Disclosed on or before (YYYY-MM-DD) |
+| `traded_date_gte` | date | Traded on or after (YYYY-MM-DD) |
+| `traded_date_lte` | date | Traded on or before (YYYY-MM-DD) |
+| `ordering` | string | `-filing_date` (default), `filing_date`, `-traded_date`, `traded_date`, `-value`, `value` |
+| `limit`, `offset` | integer | See [Paging](#paging) |
 
 ```bash
-curl -H "Authorization: Bearer YOUR_KEY" \
-  "https://api.tradeinsight.info/trading-data/v1/congress/v1/trades?ticker=NVDA&limit=5"
+curl "https://api.tradeinsight.info/congress/v1/trades?ticker=NVDA&chamber=senate&limit=5"
 ```
 
-**Response:**
+Row fields:
+
+| Field | Description |
+|-------|-------------|
+| `trader_name`, `trader_uuid` | The member |
+| `chamber` | House or Senate |
+| `ticker`, `issuer_name` | The stock and company |
+| `transaction_type` | `buy` or `sell` |
+| `value` | Trade value in USD. Disclosures give a range; this is its midpoint |
+| `price`, `size` | Price and share count, where known. Can be `null` |
+| `owner` | Whose account, e.g. `self` or `not-disclosed` |
+| `traded_date`, `filing_date` | When the trade happened and when it was disclosed |
+| `filing_url` | The original disclosure, where available |
+| `page_url`, `ticker_url` | The member and ticker pages on tradeinsight.info |
+
+---
+
+## Congress members
+
+**`GET /congress/v1/members`**
+
+Members of Congress who disclose trades, with trading stats.
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `trader_name` | string | Member name, at least 3 characters |
+| `ordering` | string | Sort field; prefix `-` for descending |
+| `limit`, `offset` | integer | See [Paging](#paging) |
+
+```bash
+curl "https://api.tradeinsight.info/congress/v1/members?trader_name=pelosi"
+```
 
 ```json
 {
   "data": [
     {
-      "trader_name": "Nancy Pelosi",
-      "trader_uuid": "f2b9e3a1-4c8d-5e6f-a7b8-c9d0e1f2a3b4",
-      "ticker": "NVDA",
-      "issuer_name": "NVIDIA Corp",
-      "transaction_type": "buy",
-      "value": 1500000,
-      "traded_date": "2024-01-08",
-      "filing_date": "2024-01-15",
-      "chamber": "House"
+      "id": "1d0c4282-521f-5169-860c-1a56d47937cd",
+      "full_name": "Nancy Pelosi",
+      "first_name": "Nancy",
+      "last_name": "Pelosi",
+      "party": "Democrat",
+      "chamber": "house",
+      "state_code": "ca",
+      "district": "11",
+      "picture_url": "https://cdn2.picryl.com/photo/2019/04/05/official-photo-of-speaker-nancy-pelosi-in-2019-1-0614fa-640.jpg",
+      "intro": "",
+      "overall_stats": { "count_trades": 52, "volume": 109880000, "last_traded_date": "2026-11-16" },
+      "page_url": "https://tradeinsight.info/trader/congress/1d0c4282-521f-5169-860c-1a56d47937cd"
     }
   ],
-  "total": 42,
-  "limit": 5,
-  "offset": 0
+  "total": 1,
+  "limit": 50,
+  "offset": 0,
+  "links": { "self": "…", "next": null, "prev": null, "page": "https://tradeinsight.info/trader/congress" }
 }
 ```
 
----
+The `id` is the `trader_uuid` used on trade rows.
 
-**`GET /congress/v1/members`**
+**`GET /congress/v1/members/{uuid}`**
 
-List congress members with optional name search.
-
-| Param | Type | Description |
-|-------|------|-------------|
-| `trader_name` | string | Filter by name |
-| `limit` | integer | Max rows, 1–200 (default 50) |
-| `offset` | integer | Pagination offset (default 0) |
+One member, with the same fields plus `stats` and `links`:
 
 ```bash
-curl -H "Authorization: Bearer YOUR_KEY" \
-  "https://api.tradeinsight.info/trading-data/v1/congress/v1/members?trader_name=pelosi"
+curl "https://api.tradeinsight.info/congress/v1/members/1d0c4282-521f-5169-860c-1a56d47937cd"
 ```
 
 ---
@@ -96,86 +161,198 @@ curl -H "Authorization: Bearer YOUR_KEY" \
 
 **`GET /corporate/v1/insider-trades`**
 
-Returns SEC Form 4 filings — purchases and sales by corporate executives and directors.
-
-**Parameters:**
+SEC Form 4 purchases and sales by company officers, directors and 10% owners. Newest filing first.
 
 | Param | Type | Description |
 |-------|------|-------------|
-| `ticker` | string | Filter by ticker symbol |
-| `issuer_name` | string | Filter by company name |
-| `exact_trader_name` | string | Filter by exact insider name |
-| `filing_date_gte` | date | Filing date from (YYYY-MM-DD) |
-| `filing_date_lte` | date | Filing date to (YYYY-MM-DD) |
-| `limit` | integer | Max rows, 1–200 (default 50) |
-| `offset` | integer | Pagination offset (default 0) |
-
-**Example — recent Apple insider trades:**
+| `ticker` | string | Ticker symbol, e.g. `AAPL` |
+| `issuer_name` | string | Company name contains, at least 3 characters |
+| `trader_name` | string | Insider name contains, at least 3 characters |
+| `exact_trader_name` | string | Insider name exactly as returned in a row |
+| `direction` | string | `buy` or `sell` |
+| `value_min` | number | Smallest trade value in USD |
+| `filing_date_gte` | date | Disclosed on or after (YYYY-MM-DD) |
+| `filing_date_lte` | date | Disclosed on or before (YYYY-MM-DD) |
+| `traded_date_gte` | date | Traded on or after (YYYY-MM-DD) |
+| `traded_date_lte` | date | Traded on or before (YYYY-MM-DD) |
+| `ordering` | string | `-filing_date` (default), `filing_date`, `-traded_date`, `traded_date`, `-value`, `value` |
+| `limit`, `offset` | integer | See [Paging](#paging) |
 
 ```bash
-curl -H "Authorization: Bearer YOUR_KEY" \
-  "https://api.tradeinsight.info/trading-data/v1/corporate/v1/insider-trades?ticker=AAPL&limit=5"
+curl "https://api.tradeinsight.info/corporate/v1/insider-trades?ticker=AAPL&limit=5"
 ```
 
-**Response:**
+One insider's trades:
+
+```bash
+curl "https://api.tradeinsight.info/corporate/v1/insider-trades?exact_trader_name=Khan%20Sabih"
+```
 
 ```json
 {
   "data": [
     {
-      "trader_name": "Tim Cook",
+      "trader_name": "Khan Sabih",
+      "title": "COO",
       "ticker": "AAPL",
-      "issuer_name": "Apple Inc",
-      "title": "CEO",
+      "issuer_name": "Apple Inc.",
       "transaction_type": "S - Sale",
-      "size": 50000,
-      "price": 195.50,
-      "shares_held": 3280000,
-      "traded_date": "2024-06-10",
-      "filing_date": "2024-06-12"
+      "size": 110000,
+      "price": 352.82,
+      "value": 38810200,
+      "shares_held": 1042551,
+      "traded_date": "2026-11-25",
+      "filing_date": "2026-11-30T23:30:38+00:00",
+      "filing_url": "http://www.sec.gov/Archives/edgar/data/320193/000114036126046128/xslF345X03/form4.xml",
+      "page_url": "https://tradeinsight.info/trader/insider/khan-sabih--insider_hash--1MnjZOg3TUuOhi",
+      "ticker_url": "https://tradeinsight.info/ticker/aapl"
     }
   ],
-  "total": 128,
-  "limit": 5,
-  "offset": 0
+  "total": 1,
+  "limit": 50,
+  "offset": 0,
+  "links": {
+    "self": "https://api.tradeinsight.info/corporate/v1/insider-trades?exact_trader_name=Khan%20Sabih",
+    "next": null,
+    "prev": null,
+    "page": "https://tradeinsight.info/trader/insider/khan-sabih--insider_hash--1MnjZOg3TUuOhi"
+  }
+}
+```
+
+Row fields:
+
+| Field | Description |
+|-------|-------------|
+| `trader_name`, `title` | The insider and their role |
+| `ticker`, `issuer_name` | The stock and company |
+| `transaction_type` | The Form 4 transaction code and label, e.g. `P - Purchase`, `S - Sale` |
+| `size`, `price`, `value` | Shares traded, price per share, and value in USD |
+| `shares_held` | Shares held after the trade |
+| `traded_date`, `filing_date` | When the trade happened and when it was filed |
+| `filing_url` | The filing on SEC EDGAR |
+| `page_url`, `ticker_url` | The insider and ticker pages on tradeinsight.info |
+
+---
+
+## Corporate insiders
+
+**`GET /corporate/v1/insiders`**
+
+Company insiders who file Form 4, with their company, holdings and stats.
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `trader_name` | string | Insider name contains, at least 3 characters |
+| `issuer_name` | string | Company name contains, at least 3 characters |
+| `ticker` | string | Ticker contains |
+| `ordering` | string | Sort field; prefix `-` for descending |
+| `limit`, `offset` | integer | See [Paging](#paging) |
+
+```bash
+curl "https://api.tradeinsight.info/corporate/v1/insiders?ticker=AAPL"
+```
+
+**`GET /corporate/v1/insiders/{name}`**
+
+One insider. Use the `name` exactly as a list row returns it, URL-encoded:
+
+```bash
+curl "https://api.tradeinsight.info/corporate/v1/insiders/Khan%20Sabih"
+```
+
+```json
+{
+  "name": "Khan Sabih",
+  "title": "COO",
+  "issuer_name": "Apple Inc.",
+  "ticker": "AAPL",
+  "last_traded_date": "2026-11-25",
+  "shares_held": 1042551,
+  "stats": { "count": 1, "total_volume": 38810200, "avg_reporting_gap": 5, "buy_count": 0, "sell_count": 1 },
+  "page_url": "https://tradeinsight.info/trader/insider/khan-sabih--insider_hash--1MnjZOg3TUuOhi",
+  "ticker_url": "https://tradeinsight.info/ticker/aapl",
+  "links": {
+    "self": "https://api.tradeinsight.info/corporate/v1/insiders/Khan%20Sabih",
+    "next": null,
+    "prev": null,
+    "page": "https://tradeinsight.info/trader/insider/khan-sabih--insider_hash--1MnjZOg3TUuOhi"
+  }
 }
 ```
 
 ---
 
-**`GET /corporate/v1/insiders`**
+## Insight summaries
 
-List corporate insiders with optional name search.
+**`GET /insight/v1/aggregates?window=7`**
 
-| Param | Type | Description |
-|-------|------|-------------|
-| `trader_name` | string | Filter by insider name |
-| `limit` | integer | Max rows, 1–200 (default 50) |
-| `offset` | integer | Pagination offset (default 0) |
+Per-ticker totals of congress and insider trades disclosed in the last 7 or 30 days. `window` is `7` (default) or `30`.
 
 ```bash
-curl -H "Authorization: Bearer YOUR_KEY" \
-  "https://api.tradeinsight.info/trading-data/v1/corporate/v1/insiders?trader_name=cook"
+curl "https://api.tradeinsight.info/insight/v1/aggregates?window=7"
 ```
+
+```json
+{
+  "data": [
+    {
+      "ticker": "AZTA",
+      "distinct_congress": 1,
+      "distinct_insiders": 1,
+      "cross_source": true,
+      "total_value": 35000,
+      "buy_count": 2,
+      "sell_count": 0,
+      "last_disclosed_date": "2026-12-15T05:00:00+00:00",
+      "min_reporting_gap": 14
+    }
+  ],
+  "window": 7,
+  "links": { "self": "…", "next": null, "prev": null, "page": "https://tradeinsight.info/insights" }
+}
+```
+
+`cross_source` is `true` when both a member of Congress and a corporate insider traded the ticker in the window. `min_reporting_gap` is the shortest gap, in days, between a trade and its disclosure.
+
+**`GET /insight/v1/trader-scorecard`**
+
+How members' past purchases moved after they were disclosed. For each buy, the return over `horizon_days` trading days from the day after filing, relative to all congress buys entered in the same month. Members with fewer than `min_buys` purchases are left out.
+
+```bash
+curl "https://api.tradeinsight.info/insight/v1/trader-scorecard"
+```
+
+```json
+{
+  "as_of": "2026-06-16",
+  "horizon_days": 63,
+  "min_buys": 10,
+  "results": [
+    {
+      "trader_uid": "1d0c4282-521f-5169-860c-1a56d47937cd",
+      "trader_name": "Nancy Pelosi",
+      "picture_url": "https://cdn2.picryl.com/photo/2019/04/05/official-photo-of-speaker-nancy-pelosi-in-2019-1-0614fa-640.jpg",
+      "n_buys": 13,
+      "hit_rate": 0.6923076923076923,
+      "median_excess": 0.04808119025091463,
+      "mean_excess": -0.04262117506240431
+    }
+  ],
+  "links": { "self": "…", "next": null, "prev": null, "page": "https://tradeinsight.info/insights" }
+}
+```
+
+`hit_rate` is the share of buys with a positive excess return. The scorecard describes the past. It does not predict future returns.
 
 ---
 
-## Pagination
+## Pages as markdown
 
-All list endpoints return the same envelope:
-
-```json
-{ "data": [...], "total": 4821, "limit": 50, "offset": 0 }
-```
-
-Use `limit` and `offset` to page through results:
+Each `page_url`, `ticker_url` and `links.page` also has a markdown version. Add `.md` to the path or send `Accept: text/markdown`:
 
 ```bash
-?limit=50&offset=100   # rows 101–150
+curl "https://tradeinsight.info/ticker/nvda.md"
 ```
 
-## Tier restrictions
-
-- **Free** — TBD
-- **Beta** — last 12 months by filing date
-- **Paid** — full history back to 2012
+All markdown pages are listed at [https://tradeinsight.info/llms.txt](https://tradeinsight.info/llms.txt).

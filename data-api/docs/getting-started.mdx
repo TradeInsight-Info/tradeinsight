@@ -1,45 +1,68 @@
 ---
 title: Getting started
-date: 2026-06-05
-description: A 60-second overview of the TradeInsight Data API.
+date: 2026-12-21
+description: A one-minute overview of the free TradeInsight Data API for congress and insider trades.
 order: 1
 ---
 
-TradeInsight surfaces what U.S. Congress members and corporate insiders are trading — in real time. The Data API gives you programmatic access to all of it.
+The TradeInsight Data API serves the stock trades that U.S. Congress members and corporate insiders disclose. It is free and needs no key.
+
+## Try it
+
+```bash
+curl "https://api.tradeinsight.info/congress/v1/trades?limit=1"
+```
+
+That returns the most recent congressional trade disclosure as JSON.
 
 ## What's available
 
-- **Congressional trades** — every House and Senate disclosure since 2012, continuously updated as filings land.
-- **Corporate insider trades** — SEC Form 4 filings (executive/director purchases and sales).
-- **OHLCV price history** — 30y+ of daily US equity data, 7,000+ tickers, splits + dividends adjusted.
-- **Market tickers** — company reference data with end-of-day price, % change, and market cap.
-- **MCP server** — native Model Context Protocol for AI agents (Claude Code, Cursor, etc.), served at `api.tradeinsight.info/mcp`.
+- **Congress trades.** House and Senate disclosures, complete from 2021, updated as filings land.
+- **Congress members.** Each member who discloses trades, with party, chamber, state and trading stats.
+- **Corporate insider trades.** SEC Form 4 purchases and sales by officers, directors and 10% owners.
+- **Corporate insiders.** Each insider who files Form 4, with title, company, holdings and stats.
+- **Insight summaries.** Per-ticker totals for the last 7 or 30 days, and the congress trader scorecard.
+- **MCP server.** The same data as tools for AI agents, at `https://api.tradeinsight.info/mcp`.
 
-## Tiers
+The API has no prices, OHLC, quotes, news or sentiment.
 
-| Tier | Access | History depth |
-|------|--------|---------------|
-| Beta | 800 req/min | Last 12 months (congress/insider), 1 year (OHLCV) |
-| Paid | More | Full history |
+## Access
+
+| Caller | Limit |
+|--------|-------|
+| No key | 10 requests per minute per IP |
+| [TradeInsight Desk](https://desk.tradeinsight.info) key | 100 requests per minute |
+
+REST and MCP share one limit. A free Desk plan includes a key. See [Access and limits](/docs/data-api/installation).
+
+## Links to the site
+
+Every response links to the matching page on [tradeinsight.info](https://tradeinsight.info). Rows carry `page_url` (the member or insider page) and `ticker_url` (the ticker page) where one exists.
 
 ## API reference
 
-Full endpoint documentation (interactive, no auth required):
+- OpenAPI spec: [https://api.tradeinsight.info/openapi.yaml](https://api.tradeinsight.info/openapi.yaml)
+- Data API page: [https://tradeinsight.info/data-api](https://tradeinsight.info/data-api)
 
-→ [**OpenAPI docs**](https://api.tradeinsight.info/docs)
+## Pages as markdown
+
+Every public page on tradeinsight.info is also available as markdown. Add `.md` to the path or send `Accept: text/markdown`:
+
+```bash
+curl "https://tradeinsight.info/trade/congress.md"
+```
+
+The index of these pages is at [https://tradeinsight.info/llms.txt](https://tradeinsight.info/llms.txt).
 
 ## What you can build
 
-- Screen for tickers where both a congress member and an insider bought in the same week.
-- Build a backtest that combines price history with politician trade dates.
-- Pipe disclosures into your own alerting pipeline.
-- Ask an AI assistant to query the data for you via the MCP server.
+- Find tickers where a congress member and a company insider bought in the same week.
+- Feed disclosures into your own alerting or research pipeline.
+- Ask an AI assistant to query the data through the MCP server.
 
-## What's in this guide
+## In this guide
 
-1. [Installation](/docs/installation) — sign up and get an API key.
-2. [Your first query](/docs/first-query) — pull congressional trades in five lines.
-
-## Get help
-
-Found a bug or have a question? Open an issue on [GitHub](https://github.com/TradeInsight-Info/tradeinsight) or reach out via the contact page.
+1. [Access and limits](/docs/data-api/installation): keys, rate limits and errors.
+2. [Your first query](/docs/data-api/first-query): filter, page and download congress trades.
+3. [Insight data reference](/docs/data-api/insight-data): every route, filter and field.
+4. [MCP server](/docs/data-api/mcp-server): connect an AI client.

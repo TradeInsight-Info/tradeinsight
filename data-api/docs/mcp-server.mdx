@@ -1,48 +1,58 @@
 ---
 title: MCP server
-date: 2026-06-28
-description: Use TradeInsight as a Model Context Protocol server in Claude Code, Cursor, or any MCP client.
+date: 2026-12-21
+description: Give an AI agent congress and insider trade data through the free TradeInsight MCP server.
 order: 5
 ---
 
-TradeInsight provides a hosted MCP server (Streamable-HTTP, JSON-RPC 2.0) that works with any MCP-compatible client. Same API key and rate limits as the REST API.
+TradeInsight runs a hosted Model Context Protocol (MCP) server. It gives AI agents the same congress and insider data as the REST API. No key is needed.
 
 ## Endpoint
 
 ```
-https://api.tradeinsight.info/mcp
+POST https://api.tradeinsight.info/mcp
 ```
 
-## Setup
+- Transport: Streamable HTTP, stateless. Responses are plain JSON. A `GET` returns `405`.
+- Protocol versions: `2025-06-18`, `2025-03-26`, `2024-11-05`.
+- Server name: `tradeinsight`.
+- Server card: [https://tradeinsight.info/.well-known/mcp/server-card.json](https://tradeinsight.info/.well-known/mcp/server-card.json)
+
+## Limits
+
+MCP shares the REST limit: 10 requests per minute per IP without a key, 100 per minute with a [TradeInsight Desk](https://desk.tradeinsight.info) key. Only `tools/call` counts. `initialize`, `tools/list` and `ping` are free. See [Access and limits](/docs/data-api/installation).
+
+## Connect a client
 
 ##### Claude Code
 
 ```bash
-claude mcp add tradeinsight --transport http \
-  https://api.tradeinsight.info/mcp \
-  --header "Authorization: Bearer YOUR_KEY"
+claude mcp add --transport http tradeinsight https://api.tradeinsight.info/mcp
 ```
 
-##### Cursor
+With a Desk key, for 100 calls per minute:
 
-Add to `.cursor/mcp.json`:
+```bash
+claude mcp add --transport http tradeinsight https://api.tradeinsight.info/mcp \
+  --header "Authorization: Bearer dk_live_..."
+```
+
+##### JSON config
+
+For clients that read an `mcpServers` JSON config (for example, a Claude Code project's `.mcp.json`), add a remote HTTP server:
 
 ```json
 {
   "mcpServers": {
     "tradeinsight": {
-      "url": "https://api.tradeinsight.info/mcp",
-      "headers": {
-        "Authorization": "Bearer YOUR_KEY"
-      }
+      "type": "http",
+      "url": "https://api.tradeinsight.info/mcp"
     }
   }
 }
 ```
 
-##### Claude Desktop
-
-Add to `claude_desktop_config.json`:
+To use a Desk key, add a header:
 
 ```json
 {
@@ -50,7 +60,7 @@ Add to `claude_desktop_config.json`:
     "tradeinsight": {
       "type": "http",
       "url": "https://api.tradeinsight.info/mcp",
-      "headers": { "Authorization": "Bearer YOUR_KEY" }
+      "headers": { "Authorization": "Bearer dk_live_..." }
     }
   }
 }
@@ -58,149 +68,83 @@ Add to `claude_desktop_config.json`:
 
 ---
 
-## Available tools
+## Tools
 
-| Tool | Description |
-|------|-------------|
-| `get_price_history` | Daily OHLCV for a ticker (up to 30y+, splits + dividends adjusted) |
-| `get_top_movers` | Tickers ranked by volume, moving average, or price change |
-| `search_ticker` | Find tickers by company name substring |
+All seven tools are read-only. Their arguments are the REST filter names. See the [Insight data reference](/docs/data-api/insight-data) for each filter.
 
----
+| Tool | REST route | Arguments |
+|------|------------|-----------|
+| `list_congress_trades` | `/congress/v1/trades` | `ticker`, `chamber`, `trader_uuid`, `trader_name`, `issuer_name`, `direction`, `value_min`, date filters, `ordering`, `limit`, `offset` |
+| `list_congress_members` | `/congress/v1/members` | `trader_name`, `ordering`, `limit`, `offset` |
+| `get_congress_member` | `/congress/v1/members/{uuid}` | `uuid` (required) |
+| `list_insider_trades` | `/corporate/v1/insider-trades` | `ticker`, `issuer_name`, `trader_name`, `exact_trader_name`, `direction`, `value_min`, date filters, `ordering`, `limit`, `offset` |
+| `list_insiders` | `/corporate/v1/insiders` | `trader_name`, `issuer_name`, `ticker`, `ordering`, `limit`, `offset` |
+| `get_insider` | `/corporate/v1/insiders/{name}` | `name` (required) |
+| `get_insight_summary` | `/insight/v1/aggregates` and `/insight/v1/trader-scorecard` | `window`: `7` (default) or `30` |
 
-## Tool reference
+The date filters are `filing_date_gte`, `filing_date_lte`, `traded_date_gte` and `traded_date_lte` (YYYY-MM-DD).
 
-##### get_price_history
+`get_insight_summary` returns `{ "aggregates": ..., "scorecard": ... }` and counts as one call.
 
-Get daily OHLCV price history for a stock ticker.
+## Tool results
 
-**Arguments:**
+Each result has two parts:
 
-| Arg | Type | Required | Description |
-|-----|------|----------|-------------|
-| `ticker` | string | yes | Ticker symbol, e.g. `"AAPL"` |
-| `start_date` | string | no | Start date YYYY-MM-DD (default: 1 year ago) |
-| `end_date` | string | no | End date YYYY-MM-DD (default: today) |
-| `limit` | integer | no | Max rows 1–1000 (default 365) |
-| `adjusted` | boolean | no | Use adjusted prices and volume (default true) |
-
-**Example request (JSON-RPC):**
+- `content`: a one-line text summary, then the JSON body as text.
+- `structuredContent`: the REST response envelope, with `data`, `total`, `limit`, `offset` and `links`.
 
 ```json
 {
   "jsonrpc": "2.0",
-  "method": "tools/call",
-  "id": 1,
-  "params": {
-    "name": "get_price_history",
-    "arguments": {
-      "ticker": "AAPL",
-      "start_date": "2024-01-01",
-      "end_date": "2024-12-31"
-    }
+  "id": 3,
+  "result": {
+    "content": [
+      { "type": "text", "text": "2 of 541 rows from offset 0. Next page: offset=2. Public page: https://tradeinsight.info/ticker/nvda" },
+      { "type": "text", "text": "{\"data\":[...],\"total\":541,...}" }
+    ],
+    "structuredContent": { "data": [], "total": 541, "limit": 2, "offset": 0, "links": {} },
+    "isError": false
   }
 }
 ```
 
-**Example with curl:**
+Over the limit, the result has `isError: true` and a text message that says when to retry.
+
+---
+
+## Try it with curl
+
+Handshake:
 
 ```bash
 curl -X POST https://api.tradeinsight.info/mcp \
-  -H "Authorization: Bearer YOUR_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","method":"tools/call","id":1,"params":{"name":"get_price_history","arguments":{"ticker":"AAPL","start_date":"2024-01-01","end_date":"2024-12-31"}}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
 ```
 
----
+List the tools:
 
-##### get_top_movers
-
-Get tickers ranked by volume, 20-day moving average, or price change.
-
-**Arguments:**
-
-| Arg | Type | Required | Description |
-|-----|------|----------|-------------|
-| `sort_by` | string | yes | One of: `volume`, `moving_average`, `price_change` |
-| `limit` | integer | no | Max results 1–50 (default 10) |
-
-**Example request:**
-
-```json
-{
-  "jsonrpc": "2.0",
-  "method": "tools/call",
-  "id": 2,
-  "params": {
-    "name": "get_top_movers",
-    "arguments": { "sort_by": "volume", "limit": 5 }
-  }
-}
+```bash
+curl -X POST https://api.tradeinsight.info/mcp \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
 ```
 
----
+Call a tool:
 
-##### search_ticker
-
-Search for stock tickers by company name substring.
-
-**Arguments:**
-
-| Arg | Type | Required | Description |
-|-----|------|----------|-------------|
-| `query` | string | yes | Company name substring, e.g. `"apple"` |
-| `limit` | integer | no | Max results 1–50 (default 20) |
-
-**Example request:**
-
-```json
-{
-  "jsonrpc": "2.0",
-  "method": "tools/call",
-  "id": 3,
-  "params": {
-    "name": "search_ticker",
-    "arguments": { "query": "nvidia" }
-  }
-}
+```bash
+curl -X POST https://api.tradeinsight.info/mcp \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_congress_trades","arguments":{"ticker":"NVDA","limit":2}}}'
 ```
 
----
+The server is stateless, so each request stands alone. There is no session to open first.
 
-## Protocol details
-
-The server implements MCP protocol version `2024-11-05` over Streamable-HTTP.
-
-**Supported methods:**
-
-| Method | Description |
-|--------|-------------|
-| `initialize` | Handshake — returns server capabilities |
-| `notifications/initialized` | Client acknowledgement (returns 204) |
-| `tools/list` | Returns the tool manifest (no quota charge) |
-| `tools/call` | Execute a tool (counts against rate limit) |
-
-**Response format:**
-
-Successful tool calls return:
-
-```json
-{
-  "jsonrpc": "2.0",
-  "id": 1,
-  "result": {
-    "content": [{ "type": "text", "text": "{...json data...}" }]
-  }
-}
-```
-
-**Error codes:**
+## Errors
 
 | Code | Meaning |
 |------|---------|
-| -32700 | Parse error — invalid JSON |
-| -32601 | Method not found |
-| -32602 | Invalid params |
-| -32001 | Unauthorized — invalid or missing key |
-| -32002 | No data found |
-| -32029 | Rate limited |
+| `-32700` | Body is not valid JSON |
+| `-32600` | Not a JSON-RPC 2.0 request, or a batch |
+| `-32601` | Method not found |
+| `-32602` | Unknown tool, or a missing or invalid argument |

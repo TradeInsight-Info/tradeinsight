@@ -1,64 +1,75 @@
 ---
-title: Installation
-date: 2026-06-05
-description: Sign up, grab your API key, and confirm it works.
+title: Access and limits
+date: 2026-12-21
+description: No key needed. Rate limits, the optional Desk key, and what the API returns when you go over.
 order: 2
 ---
 
-The Data API is a plain REST service — no SDK or package required. Any HTTP client works.
+The Data API is plain HTTPS and JSON. There is no SDK to install and no key to request. Any HTTP client works.
 
-## 1. Get an API key
-
-Request a free beta key at [beta.tradeinsight.info](https://beta.tradeinsight.info). No credit card needed.
-
-After you submit the form you'll land on a confirmation page showing your key. It looks like:
+## Base URL
 
 ```
-ti_a1b2c3d4e5f6g7h8i9j0k1l2m
+https://api.tradeinsight.info
 ```
 
-Your key is also emailed to the address you provided. Store it somewhere safe — it cannot be recovered, only revoked and reissued.
+## No key needed
 
-## 2. Set the key in your environment
+Send a request with no `Authorization` header:
 
 ```bash
-export TRADEINSIGHT_API_KEY="ti_your_key_here"
+curl "https://api.tradeinsight.info/congress/v1/members?trader_name=pelosi"
 ```
 
-Add that line to your shell profile (`~/.zshrc`, `~/.bashrc`, etc.) to avoid repeating it.
+Without a key you get 10 requests per minute per IP.
 
-## 3. Confirm it works
+## Desk key: 100 requests per minute
 
-The health endpoint requires no authentication:
+A [TradeInsight Desk](https://desk.tradeinsight.info) key raises the limit to 100 requests per minute. The free Desk plan includes a key. Keys start with `dk_live_`.
+
+Send it as a Bearer token:
 
 ```bash
-curl https://api.tradeinsight.info/trading-data/v1/health
+curl -H "Authorization: Bearer $TRADEINSIGHT_DESK_KEY" \
+  "https://api.tradeinsight.info/congress/v1/members?trader_name=pelosi"
 ```
 
-Expected response:
+The data is the same with or without a key. Only the limit changes.
+
+## What counts toward the limit
+
+REST and MCP share one bucket.
+
+| Request | Counts |
+|---------|--------|
+| Any REST call, including responses served from the edge cache | yes |
+| MCP `tools/call` | yes |
+| MCP `initialize`, `tools/list`, `ping` | no |
+
+The MCP tool `get_insight_summary` reads two routes but counts as one call.
+
+## Over the limit
+
+The API returns HTTP `429` with `Retry-After: 60`:
 
 ```json
-{ "status": "ok" }
+{
+  "code": "RATE_LIMITED",
+  "message": "Free access allows 10 requests per minute per IP across the API and MCP. Retry in 60 seconds, or send a TradeInsight Desk key (free plan included, https://desk.tradeinsight.info/?ref=api) as a Bearer token for 100 per minute.",
+  "retry_after": 60,
+  "limit_per_minute": 10
+}
 ```
 
-Then confirm your key is accepted:
+Wait `retry_after` seconds, then retry. Over MCP, the tool result has `isError: true` and the same message.
 
-```bash
-curl -H "Authorization: Bearer $TRADEINSIGHT_API_KEY" \
-  "https://api.tradeinsight.info/trading-data/v1/ohlc?ticker=AAPL&limit=1"
-```
+To use fewer requests, ask for bigger pages. `limit` goes up to 1000 rows. See [Your first query](/docs/data-api/first-query#download-everything).
 
-A `200` response with a JSON body means you're ready. A `401` means the key was not recognised — double-check for leading/trailing spaces.
+## Troubleshooting
 
-## Rate limits
-
-| Tier | Per-minute | Daily |
-|------|-----------|-------|
-| Beta | 800 req/min | 16,000 req/day |
-| Paid | 1,000 req/min | 20,000 req/day |
-
-When you exceed the per-minute limit the API returns `429` with a `Retry-After` header. Exceeding the daily cap returns `429` with `X-Daily-Limit-Remaining: 0`.
+- **`429 RATE_LIMITED`.** You went over the per-minute limit. Wait 60 seconds, or send a Desk key.
+- **`410 API_CLOSED`.** You sent a retired beta key. Remove the `Authorization` header, or send a Desk key.
 
 ## Next
 
-Ready to pull real data? Head to [your first query](/docs/first-query).
+Ready to pull data? Go to [Your first query](/docs/data-api/first-query).

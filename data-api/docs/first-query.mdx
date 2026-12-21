@@ -1,146 +1,124 @@
 ---
 title: Your first query
-date: 2026-06-05
-description: Fetch stock price history and recent congressional trade disclosures with curl.
+date: 2026-12-21
+description: Fetch, filter, page and bulk-download congressional trade disclosures with curl.
 order: 3
 ---
 
-This guide walks through two real queries: daily price history for a stock, and the most recent disclosed congressional trades.
+This guide pulls congressional trades with curl. No key is needed. Every command works as written.
 
-## Stock price history
+## Recent congress trades
 
-Fetch the last 10 trading days of AAPL OHLCV data:
+Fetch the most recent disclosure:
 
 ```bash
-curl -H "Authorization: Bearer $TRADEINSIGHT_API_KEY" \
-  "https://api.tradeinsight.info/trading-data/v1/ohlc?ticker=AAPL&limit=10"
+curl "https://api.tradeinsight.info/congress/v1/trades?limit=1"
 ```
 
-Response shape:
+Response:
 
 ```json
 {
   "data": [
     {
-      "ticker": "AAPL",
-      "name": "Apple Inc.",
-      "date": "2024-06-10",
-      "open": 193.12,
-      "high": 194.99,
-      "low": 192.55,
-      "close": 194.35,
-      "volume": 53421000,
-      "adj_open": 193.12,
-      "adj_high": 194.99,
-      "adj_low": 192.55,
-      "adj_close": 194.35
+      "trader_name": "Thomas Kean Jr",
+      "trader_uuid": "fc8fda52-c382-58a7-a869-af4319d1a56b",
+      "chamber": "house",
+      "ticker": "SYK",
+      "issuer_name": "Stryker Corp",
+      "transaction_type": "sell",
+      "value": 8000,
+      "price": 326.8,
+      "size": 25,
+      "owner": "not-disclosed",
+      "traded_date": "2026-11-30T05:00:00+00:00",
+      "filing_date": "2026-12-17T05:00:00+00:00",
+      "filing_url": "https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/2026/20038047.pdf",
+      "page_url": "https://tradeinsight.info/trader/congress/fc8fda52-c382-58a7-a869-af4319d1a56b",
+      "ticker_url": "https://tradeinsight.info/ticker/syk"
     }
   ],
-  "total": 252,
-  "limit": 10,
-  "offset": 0
+  "total": 72036,
+  "limit": 1,
+  "offset": 0,
+  "links": {
+    "self": "https://api.tradeinsight.info/congress/v1/trades?limit=1",
+    "next": "https://api.tradeinsight.info/congress/v1/trades?limit=1&offset=1",
+    "prev": null,
+    "page": "https://tradeinsight.info/trade/congress"
+  }
 }
 ```
 
-Every row includes both raw prices and split/dividend-adjusted prices (`adj_*`). The `total` field is the number of matching rows before pagination.
+- `total` is the number of matching rows before paging.
+- `links.next` and `links.prev` are the next and previous pages. They are `null` at either end.
+- `links.page` is the matching page on tradeinsight.info.
+- `page_url` is the member's page. `ticker_url` is the ticker's page.
 
-### Date range
+The default order is newest filing first.
 
-Add `start` and `end` (YYYY-MM-DD) to scope the results:
+## Filter
 
-```bash
-curl -H "Authorization: Bearer $TRADEINSIGHT_API_KEY" \
-  "https://api.tradeinsight.info/trading-data/v1/ohlc?ticker=AAPL&start=2024-01-01&end=2024-06-30"
-```
-
-### Pagination
-
-Use `limit` (1–1000, default 100) and `offset` to page through results:
+Senate trades in NVDA:
 
 ```bash
-curl -H "Authorization: Bearer $TRADEINSIGHT_API_KEY" \
-  "https://api.tradeinsight.info/trading-data/v1/ohlc?ticker=AAPL&limit=100&offset=100"
+curl "https://api.tradeinsight.info/congress/v1/trades?ticker=NVDA&chamber=senate&limit=5"
 ```
 
-### Sort by moving average or volatility
-
-Pass `sort=ma` to rank by 20-day moving average of close price (descending), or `sort=vol` to rank by 20-day price volatility:
+Purchases of $100,000 or more, disclosed in 2026:
 
 ```bash
-curl -H "Authorization: Bearer $TRADEINSIGHT_API_KEY" \
-  "https://api.tradeinsight.info/trading-data/v1/ohlc?sort=vol&limit=20"
+curl "https://api.tradeinsight.info/congress/v1/trades?direction=buy&value_min=100000&filing_date_gte=2026-01-01&filing_date_lte=2026-12-31"
 ```
 
-## Congressional trades
-
-Fetch the 10 most recent disclosed congressional trades:
+One member's trades. Find the member's id first:
 
 ```bash
-curl -H "Authorization: Bearer $TRADEINSIGHT_API_KEY" \
-  "https://api.tradeinsight.info/trading-data/v1/congress/v1/trades?limit=10"
+curl "https://api.tradeinsight.info/congress/v1/members?trader_name=pelosi"
 ```
 
-### Response
-
-```json
-{
-  "data": [
-    {
-      "trader_name": "Nancy Pelosi",
-      "trader_uuid": "f2b9e3a1-4c8d-5e6f-a7b8-c9d0e1f2a3b4",
-      "ticker": "NVDA",
-      "issuer_name": "NVIDIA Corp",
-      "transaction_type": "buy",
-      "value": 1500000,
-      "traded_date": "2024-01-08",
-      "filing_date": "2024-01-15"
-    }
-  ],
-  "total": 4821,
-  "limit": 10,
-  "offset": 0
-}
-```
-
-### Filtering
-
-Filter by trader, ticker, or date range:
+Then pass the `id` as `trader_uuid`:
 
 ```bash
-# By ticker
-?ticker=NVDA
-
-# By congress member (use their UUID from a /congress/v1/members lookup)
-?trader_uuid=f2b9e3a1-4c8d-5e6f-a7b8-c9d0e1f2a3b4
-
-# By filing date range
-?filing_date_gte=2024-01-01&filing_date_lte=2024-12-31
-
-# By trade date range
-?traded_date_gte=2024-01-01
-
-# Full-text search across trader names and tickers
-?search_query=pelosi
+curl "https://api.tradeinsight.info/congress/v1/trades?trader_uuid=1d0c4282-521f-5169-860c-1a56d47937cd"
 ```
 
-### Sorting
+All filters are listed in the [Insight data reference](/docs/data-api/insight-data).
 
-Default order is newest filings first (`-filing_date, -traded_date`). You can sort by:
+## Sort
 
 ```bash
-?ordering=-value        # largest trades first
-?ordering=traded_date   # oldest first
-?ordering=-filing_date  # newest filings first (default)
+?ordering=-filing_date   # newest filings first (default)
+?ordering=-traded_date   # newest trades first
+?ordering=-value         # largest trades first
+?ordering=filing_date    # oldest filings first
 ```
 
-### Pagination
+## Page
 
-Use `limit` (max 200) and `offset`:
+Use `limit` (1 to 1000, default 50) and `offset`. Or follow `links.next` until it is `null`.
 
 ```bash
-?limit=50&offset=100   # rows 101–150
+curl "https://api.tradeinsight.info/congress/v1/trades?limit=50&offset=100"
 ```
+
+The same links are in the `Link` response header, with `rel="next"` and `rel="prev"`.
+
+## Download everything
+
+Each request counts toward your [rate limit](/docs/data-api/installation), so use big pages: `limit=1000`.
+
+For a full history, sort oldest first with `ordering=filing_date` and set a `filing_date_gte` window:
+
+```bash
+curl "https://api.tradeinsight.info/congress/v1/trades?ordering=filing_date&filing_date_gte=2021-01-01&limit=1000"
+```
+
+Then follow `links.next`. Do not page a newest-first list by offset for a full download. New filings land at the top, so the offsets shift and you can miss or repeat rows.
+
+To stay current later, rerun with `filing_date_gte` set to your last filing date and drop rows you already have.
 
 ## Next
 
-See also: [corporate insider trades](/docs) (`/corporate/v1/insider-trades`) and [market tickers](/docs) (`/market/v1/tickers`).
+- [Insight data reference](/docs/data-api/insight-data): insider trades, members, insiders and insight summaries.
+- [MCP server](/docs/data-api/mcp-server): let an AI agent run these queries.
