@@ -1,8 +1,18 @@
 ---
 title: TradeInsight.info
-date: 2026-12-21
+date: 2026-12-31
 description: A timeline of TradeInsight product updates and milestones.
 ---
+
+#### 2026-12-31
+
+##### Data API & MCP
+
+- Name search finds a member or an insider in either form: `Nancy Pelosi` and `Pelosi, Nancy` return the same trades. See [Tickers and names](/docs/data-api/insight-data#tickers-and-names).
+- Tickers work in small letters, and one-letter tickers such as `F` work.
+- A wrong value for `direction`, `chamber`, `ordering` or `window` answers `400` and names the choices. Before, most wrong values were ignored.
+- The `X-Ignored-Params` header names parameters that a route does not know. The MCP server refuses unknown arguments. See [Wrong values and unknown parameters](/docs/data-api/insight-data#wrong-values-and-unknown-parameters).
+- Addresses that Claude and ChatGPT users share get 100 requests per minute without a key. See [Access and limits](/docs/data-api/installation).
 
 #### 2026-12-21
 

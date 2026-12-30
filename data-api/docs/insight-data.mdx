@@ -1,6 +1,6 @@
 ---
 title: Insight data reference
-date: 2026-12-30
+date: 2026-12-31
 description: Every route, filter and field for congress trades, corporate insider trades and insight summaries.
 order: 4
 ---
@@ -50,6 +50,28 @@ List routes return one page of rows:
 
 Detail routes return the object itself, plus `links`.
 
+## Wrong values and unknown parameters
+
+A parameter with fixed choices (`direction`, `chamber`, `ordering`, `window`) answers `400` when the value is not one of them. `detail` names the choices:
+
+```json
+{ "detail": "direction must be buy or sell" }
+```
+
+For `direction`, common words work too: `purchase`, `purchased` and `bought` are read as `buy`; `sale` and `sold` as `sell`.
+
+A parameter that the route does not know is not an error. The API answers as if it was not there and names it in a header, so check the header when a filter seems to do nothing:
+
+```
+X-Ignored-Params: tiker
+```
+
+## Tickers and names
+
+- `ticker` matches the exact symbol, in capitals or small letters. One-letter symbols such as `F` work.
+- `trader_name` takes the names in either order, with or without a comma: `Nancy Pelosi`, `Pelosi, Nancy` and `pelosi` find the same member.
+- A last name that several members share returns all of them. Add the first name, or use `trader_uuid` for one member.
+
 ## Paging
 
 | Param | Type | Description |
@@ -72,7 +94,7 @@ Trades disclosed by members of the House and Senate, from reports filed since la
 | `ticker` | string | Ticker symbol, e.g. `NVDA` |
 | `chamber` | string | `house` or `senate` |
 | `trader_uuid` | string | Member id, from `/congress/v1/members` or a trade row |
-| `trader_name` | string | Member name, at least 3 characters |
+| `trader_name` | string | Member name, at least 3 characters. See [Tickers and names](#tickers-and-names) |
 | `issuer_name` | string | Company name contains, at least 3 characters |
 | `direction` | string | `buy` or `sell` |
 | `value_min` | number | Smallest trade value in USD |
@@ -112,8 +134,8 @@ Members of Congress who disclose trades, with trading stats.
 
 | Param | Type | Description |
 |-------|------|-------------|
-| `trader_name` | string | Member name, at least 3 characters |
-| `ordering` | string | Sort field; prefix `-` for descending |
+| `trader_name` | string | Member name, at least 3 characters. See [Tickers and names](#tickers-and-names) |
+| `ordering` | string | `last_name` (default), `first_name`, `full_name` or `last_traded_date`; prefix `-` for descending |
 | `limit`, `offset` | integer | See [Paging](#paging) |
 
 ```bash
@@ -245,8 +267,8 @@ Company insiders who file Form 4, with their company, holdings and stats.
 |-------|------|-------------|
 | `trader_name` | string | Insider name contains, at least 3 characters |
 | `issuer_name` | string | Company name contains, at least 3 characters |
-| `ticker` | string | Ticker contains |
-| `ordering` | string | Sort field; prefix `-` for descending |
+| `ticker` | string | Ticker symbol, e.g. `AAPL` |
+| `ordering` | string | `-last_traded_date` (default), `last_traded_date`, `insider_name` or `-insider_name` |
 | `limit`, `offset` | integer | See [Paging](#paging) |
 
 ```bash

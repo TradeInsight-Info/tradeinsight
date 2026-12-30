@@ -1,6 +1,6 @@
 ---
 title: MCP server
-date: 2026-12-21
+date: 2026-12-31
 description: Give an AI agent congress and insider trade data through the free TradeInsight MCP server.
 order: 5
 ---
@@ -20,7 +20,7 @@ POST https://api.tradeinsight.info/mcp
 
 ## Limits
 
-MCP shares the REST limit: 10 requests per minute per IP without a key, 100 per minute with a [TradeInsight Desk](https://desk.tradeinsight.info) key. Only `tools/call` counts. `initialize`, `tools/list` and `ping` are free. See [Access and limits](/docs/data-api/installation).
+MCP shares the REST limit: 10 requests per minute per IP without a key, 100 per minute with a [TradeInsight Desk](https://desk.tradeinsight.info) key. An address that Claude or ChatGPT users share gets 100 per minute without a key. Only `tools/call` counts. `initialize`, `tools/list` and `ping` are free. See [Access and limits](/docs/data-api/installation).
 
 ## Connect a client
 
@@ -147,4 +147,6 @@ The server is stateless, so each request stands alone. There is no session to op
 | `-32700` | Body is not valid JSON |
 | `-32600` | Not a JSON-RPC 2.0 request, or a batch |
 | `-32601` | Method not found |
-| `-32602` | Unknown tool, or a missing or invalid argument |
+| `-32602` | Unknown tool, a missing argument, or an argument the tool does not take. The message lists the arguments it takes |
+
+A wrong value for a known argument, for example `direction: "short"`, comes back as a tool result with `isError: true` that names the choices.

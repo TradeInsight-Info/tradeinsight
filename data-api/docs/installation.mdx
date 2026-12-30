@@ -1,6 +1,6 @@
 ---
 title: Access and limits
-date: 2026-12-21
+date: 2026-12-31
 description: No key needed. Rate limits, the optional Desk key, and what the API returns when you go over.
 order: 2
 ---
@@ -22,6 +22,8 @@ curl "https://api.tradeinsight.info/congress/v1/members?trader_name=pelosi"
 ```
 
 Without a key you get 10 requests per minute per IP.
+
+People who connect through Claude or ChatGPT reach us from addresses they share. An address that Anthropic or OpenAI publishes for this gets 100 requests per minute, also without a key. Everyone on that address shares them.
 
 ## Desk key: 100 requests per minute
 
@@ -68,6 +70,8 @@ To use fewer requests, ask for bigger pages. `limit` goes up to 1000 rows. See [
 ## Troubleshooting
 
 - **`429 RATE_LIMITED`.** You went over the per-minute limit. Wait 60 seconds, or send a Desk key.
+- **`400`.** A parameter has a value that is not one of its choices. `detail` names the choices.
+- **All rows come back.** Look for the `X-Ignored-Params` header: it names parameters the route does not know. See [Wrong values and unknown parameters](/docs/data-api/insight-data#wrong-values-and-unknown-parameters).
 - **`410 API_CLOSED`.** You sent a retired beta key. Remove the `Authorization` header, or send a Desk key.
 
 ## Next
