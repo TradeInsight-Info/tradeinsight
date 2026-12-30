@@ -1,6 +1,6 @@
 ---
 title: Insight data reference
-date: 2026-12-21
+date: 2026-12-30
 description: Every route, filter and field for congress trades, corporate insider trades and insight summaries.
 order: 4
 ---
@@ -65,7 +65,7 @@ For a full download, use `limit=1000`, `ordering=filing_date` and a `filing_date
 
 **`GET /congress/v1/trades`**
 
-Trades disclosed by members of the House and Senate. Newest filing first. Complete from 2021.
+Trades disclosed by members of the House and Senate, from reports filed since late February 2021. Newest filing first. Trades can be missing; `filing_url` opens the original report.
 
 | Param | Type | Description |
 |-------|------|-------------|
@@ -227,7 +227,7 @@ Row fields:
 | `trader_name`, `title` | The insider and their role |
 | `ticker`, `issuer_name` | The stock and company |
 | `transaction_type` | The Form 4 transaction code and label, e.g. `P - Purchase`, `S - Sale` |
-| `size`, `price`, `value` | Shares traded, price per share, and value in USD |
+| `size`, `price`, `value` | Shares traded, price per share, and value in USD. `price` and `value` are `null` when we find that the filed amount cannot be right |
 | `shares_held` | Shares held after the trade |
 | `traded_date`, `filing_date` | When the trade happened and when it was filed |
 | `filing_url` | The filing on SEC EDGAR |
